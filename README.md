@@ -6,6 +6,12 @@ distribution secrète des cartes en se passant le téléphone, appel des rôles 
 
 Fonctionne hors ligne, à partir d'Android 8.0, pour 5 joueurs ou plus.
 
+## Télécharger
+
+[NuitDeLoups.apk](https://github.com/BaptisteTrix/loupGarouGame/releases/download/latest/NuitDeLoups.apk),
+recompilé à chaque envoi sur `main`. La signature de test change à chaque compilation : désinstallez
+l'ancienne version avant d'installer la nouvelle.
+
 ## Compiler
 
 Il faut le SDK Android 35 et un JDK 17 à 22 (Gradle 8.9 ne démarre pas avec un JDK plus récent).
