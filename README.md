@@ -9,8 +9,10 @@ Fonctionne hors ligne, à partir d'Android 8.0, pour 5 joueurs ou plus.
 ## Télécharger
 
 [NuitDeLoups.apk](https://github.com/BaptisteTrix/loupGarouGame/releases/download/latest/NuitDeLoups.apk),
-recompilé à chaque envoi sur `main`. La signature de test change à chaque compilation : désinstallez
-l'ancienne version avant d'installer la nouvelle.
+recompilé à chaque envoi sur `main`. Ensuite, le bouton « Rechercher une mise à jour » de l'accueil suffit.
+
+Les mises à jour exigent une signature fixe : le secret `KEYSTORE_BASE64` du dépôt contient la clé
+(alias et mot de passe `nuitdeloups`), dont l'original reste hors du dépôt.
 
 ## Compiler
 

@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Numéro de compilation donné par GitHub Actions, 1 en local.
+val buildNumber = System.getenv("BUILD_NUMBER")?.toInt() ?: 1
+// Clé fixe, hors du dépôt : sans elle, Android refuse d'installer une mise à jour.
+val keystore = file(System.getenv("KEYSTORE_FILE") ?: "${System.getProperty("user.home")}/.android/nuitdeloups.keystore")
+
 android {
     namespace = "com.nuitdeloups"
     compileSdk = 35
@@ -11,8 +16,16 @@ android {
         applicationId = "com.nuitdeloups"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = buildNumber
+        versionName = "1.$buildNumber"
+    }
+    if (keystore.exists()) {
+        signingConfigs.getByName("debug") {
+            storeFile = keystore
+            storePassword = "nuitdeloups"
+            keyAlias = "nuitdeloups"
+            keyPassword = "nuitdeloups"
+        }
     }
     buildFeatures { compose = true }
     compileOptions {

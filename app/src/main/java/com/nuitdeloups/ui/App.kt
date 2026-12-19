@@ -138,6 +138,7 @@ private fun Home(canResume: Boolean, onNew: () -> Unit, onResume: () -> Unit, on
             BigButton("Nouvelle partie", onClick = onNew)
             if (canResume) BigButton("Reprendre la partie", secondary = true, onClick = onResume)
             BigButton("Rôles et règles", secondary = true, onClick = onRules)
+            Box(Modifier.align(Alignment.CenterHorizontally)) { UpdateButton() }
         }
     }
 }
