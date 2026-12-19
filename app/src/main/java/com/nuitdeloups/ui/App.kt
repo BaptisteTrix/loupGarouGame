@@ -16,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardActions
@@ -28,15 +31,6 @@ import com.nuitdeloups.engine.*
 import java.util.Locale
 
 private enum class Screen { HOME, PLAYERS, ROLES, DEAL, GAME, RULES }
-
-private val nightColors = darkColorScheme(
-    primary = Color(0xFFF3E5AB), onPrimary = Color(0xFF10132B),
-    background = Color(0xFF10132B), surface = Color(0xFF1B1F40), surfaceVariant = Color(0xFF262B55),
-)
-private val dayColors = darkColorScheme(
-    primary = Color(0xFFFFC66B), onPrimary = Color(0xFF2A1B10),
-    background = Color(0xFF3A2A22), surface = Color(0xFF4A362B), surfaceVariant = Color(0xFF5A4334),
-)
 
 @Composable
 fun App(store: Store) {
@@ -63,63 +57,66 @@ fun App(store: Store) {
         if ((screen == Screen.GAME && game == null) || screen == Screen.DEAL || screen == Screen.ROLES) screen = Screen.HOME
     }
 
-    val night = screen != Screen.GAME || run { version; game?.prompt?.night ?: true }
-    MaterialTheme(colorScheme = if (night) nightColors else dayColors) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Box(Modifier.safeDrawingPadding().padding(16.dp)) {
-                BackHandler(screen != Screen.HOME) {
-                    screen = when (screen) {
-                        Screen.ROLES -> Screen.PLAYERS
-                        else -> Screen.HOME
-                    }
-                }
-                when (screen) {
-                    Screen.HOME -> Home(
-                        canResume = store.hasGame(),
-                        onNew = { screen = Screen.PLAYERS },
-                        onResume = ::resume,
-                        onRules = { screen = Screen.RULES },
-                    )
-                    Screen.RULES -> Rules { screen = Screen.HOME }
-                    Screen.PLAYERS -> Players(names) {
-                        store.saveNames(names)
-                        roles.clear(); roles.putAll(Setups.suggest(names.size))
-                        screen = Screen.ROLES
-                    }
-                    Screen.ROLES -> Roles(names, roles, captain, { captain = it }) {
-                        // Ordre fixe des rôles pour que la même graine redonne la même distribution.
-                        val ordered = Role.entries.filter { (roles[it] ?: 0) > 0 }.associateWith { roles.getValue(it) }
-                        setup = Setup(names.toList(), ordered, captain, System.nanoTime())
-                        screen = Screen.DEAL
-                    }
-                    Screen.DEAL -> setup?.let { s ->
-                        Distribution(s) {
-                            answers.clear()
-                            game = Game(s)
-                            store.saveGame(s, answers)
-                            screen = Screen.GAME
+    val day = screen == Screen.GAME && run { version; game?.prompt?.night == false }
+    NightTheme(day) {
+        Box(Modifier.fillMaxSize()) {
+            Scenery(day, hero = screen == Screen.HOME, Modifier.fillMaxSize())
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                Box(Modifier.safeDrawingPadding().padding(16.dp)) {
+                    BackHandler(screen != Screen.HOME) {
+                        screen = when (screen) {
+                            Screen.ROLES -> Screen.PLAYERS
+                            else -> Screen.HOME
                         }
                     }
-                    Screen.GAME -> game?.let { g ->
-                        GameScreen(
-                            game = g,
-                            version = version,
-                            canUndo = answers.isNotEmpty(),
-                            onAnswer = { a ->
-                                g.submit(a)
-                                answers.add(a)
-                                store.saveGame(g.setup, answers)
-                                version++
-                            },
-                            onUndo = {
-                                answers.removeAt(answers.lastIndex)
-                                game = Game(g.setup).also { fresh -> answers.forEach { fresh.submit(it) } }
-                                store.saveGame(g.setup, answers)
-                                version++
-                            },
-                            onQuit = { screen = Screen.HOME },
-                            onFinish = { store.clearGame(); game = null; screen = Screen.HOME },
+                    when (screen) {
+                        Screen.HOME -> Home(
+                            canResume = store.hasGame(),
+                            onNew = { screen = Screen.PLAYERS },
+                            onResume = ::resume,
+                            onRules = { screen = Screen.RULES },
                         )
+                        Screen.RULES -> Rules { screen = Screen.HOME }
+                        Screen.PLAYERS -> Players(names) {
+                            store.saveNames(names)
+                            roles.clear(); roles.putAll(Setups.suggest(names.size))
+                            screen = Screen.ROLES
+                        }
+                        Screen.ROLES -> Roles(names, roles, captain, { captain = it }) {
+                            // Ordre fixe des rôles pour que la même graine redonne la même distribution.
+                            val ordered = Role.entries.filter { (roles[it] ?: 0) > 0 }.associateWith { roles.getValue(it) }
+                            setup = Setup(names.toList(), ordered, captain, System.nanoTime())
+                            screen = Screen.DEAL
+                        }
+                        Screen.DEAL -> setup?.let { s ->
+                            Distribution(s) {
+                                answers.clear()
+                                game = Game(s)
+                                store.saveGame(s, answers)
+                                screen = Screen.GAME
+                            }
+                        }
+                        Screen.GAME -> game?.let { g ->
+                            GameScreen(
+                                game = g,
+                                version = version,
+                                canUndo = answers.isNotEmpty(),
+                                onAnswer = { a ->
+                                    g.submit(a)
+                                    answers.add(a)
+                                    store.saveGame(g.setup, answers)
+                                    version++
+                                },
+                                onUndo = {
+                                    answers.removeAt(answers.lastIndex)
+                                    game = Game(g.setup).also { fresh -> answers.forEach { fresh.submit(it) } }
+                                    store.saveGame(g.setup, answers)
+                                    version++
+                                },
+                                onQuit = { screen = Screen.HOME },
+                                onFinish = { store.clearGame(); game = null; screen = Screen.HOME },
+                            )
+                        }
                     }
                 }
             }
@@ -128,47 +125,47 @@ fun App(store: Store) {
 }
 
 @Composable
-private fun Title(text: String) = Text(
-    text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-    color = MaterialTheme.colorScheme.primary,
-)
-
-@Composable
-private fun BigButton(text: String, enabled: Boolean = true, onClick: () -> Unit) =
-    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = enabled) { Text(text, fontSize = 17.sp) }
-
-@Composable
 private fun Home(canResume: Boolean, onNew: () -> Unit, onResume: () -> Unit, onRules: () -> Unit) {
-    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Text("🌕🐺", fontSize = 72.sp)
-        Title("Nuit de Loups")
-        Text("Le maître du jeu dans votre poche", textAlign = TextAlign.Center)
-        Spacer(Modifier.height(24.dp))
-        BigButton("Nouvelle partie", onClick = onNew)
-        if (canResume) BigButton("Reprendre la partie", onClick = onResume)
-        OutlinedButton(onRules, Modifier.fillMaxWidth()) { Text("Rôles et règles") }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(top = maxHeight * 0.47f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Title("Nuit de Loups", size = 42)
+            Text("Le village s'endort…", fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = 18.sp)
+        }
+        Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter), Arrangement.spacedBy(10.dp)) {
+            BigButton("Nouvelle partie", onClick = onNew)
+            if (canResume) BigButton("Reprendre la partie", secondary = true, onClick = onResume)
+            BigButton("Rôles et règles", secondary = true, onClick = onRules)
+        }
     }
 }
 
 @Composable
 private fun Rules(onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
         Title("Rôles et règles")
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
-                Text(
-                    "Un joueur tient le téléphone et mène la partie. La nuit, il appelle les rôles dans l'ordre affiché ; " +
-                        "le jour, le village débat puis vote. Le village gagne quand tous les loups sont morts, " +
-                        "les loups quand il ne reste qu'eux.",
-                )
+                Panel(Modifier.fillMaxWidth()) {
+                    Text(
+                        "Un joueur tient le téléphone et mène la partie. La nuit, il appelle les rôles dans l'ordre affiché ; " +
+                            "le jour, le village débat puis vote. Le village gagne quand tous les loups sont morts, " +
+                            "les loups quand il ne reste qu'eux.",
+                    )
+                }
             }
             Camp.entries.forEach { camp ->
-                item { Text(camp.label, style = MaterialTheme.typography.titleLarge) }
+                item { Title(camp.label, Modifier.padding(top = 8.dp), size = 22) }
                 items(Role.entries.filter { it.camp == camp }) { role ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text("${role.icon} ${role.label}", fontWeight = FontWeight.Bold)
-                            Text(role.description)
+                    Panel(Modifier.fillMaxWidth(), edge = campColor(camp).copy(alpha = 0.7f)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Medallion(role.icon, campColor(camp))
+                            Column {
+                                Text(role.label, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, fontSize = 17.sp)
+                                Text(role.description)
+                            }
                         }
                     }
                 }
@@ -188,27 +185,34 @@ private fun Players(names: MutableList<String>, onNext: () -> Unit) {
             input = ""
         }
     }
-    Column(Modifier.fillMaxSize().imePadding(), Arrangement.spacedBy(8.dp)) {
-        Title("Joueurs (${names.size})")
+    Column(Modifier.fillMaxSize().imePadding(), Arrangement.spacedBy(10.dp)) {
+        Title("Les villageois (${names.size})")
         Text("Ajoutez-les dans l'ordre autour de la table, en tournant vers la gauche.")
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 input, { input = it.take(20) }, Modifier.weight(1f), label = { Text("Prénom") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { add() }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                ),
             )
             Button(::add) { Text("Ajouter") }
         }
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(names.toList()) { name ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${names.indexOf(name) + 1}. $name", Modifier.weight(1f), fontSize = 18.sp)
-                    TextButton({ names.remove(name) }) { Text("Retirer") }
+                Panel(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Medallion("${names.indexOf(name) + 1}", campColor(Camp.VILLAGE), size = 34)
+                        Text(name, Modifier.weight(1f), fontSize = 19.sp, fontFamily = FontFamily.Serif)
+                        TextButton({ names.remove(name) }) { Text("Retirer") }
+                    }
                 }
             }
         }
         val missing = Setups.MIN_PLAYERS - names.size
-        BigButton(if (missing > 0) "Encore $missing joueur(s)" else "Choisir les rôles", missing <= 0, onNext)
+        BigButton(if (missing > 0) "Encore $missing joueur(s)" else "Choisir les rôles", missing <= 0, onClick = onNext)
     }
 }
 
@@ -231,33 +235,41 @@ private fun Roles(
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("🎖️ Élire un Capitaine", Modifier.weight(1f))
-                    Switch(captain, onCaptain)
+                Panel(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("🎖️ Élire un Capitaine", Modifier.weight(1f))
+                        Switch(captain, onCaptain)
+                    }
                 }
             }
             items(Role.entries.toList()) { role ->
                 val count = roles[role] ?: 0
                 var details by remember { mutableStateOf(false) }
-                Card(Modifier.fillMaxWidth().clickable { details = !details }) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${role.icon} ${role.label}", Modifier.weight(1f), fontWeight = if (count > 0) FontWeight.Bold else null)
-                            TextButton({ if (count - role.step <= 0) roles.remove(role) else roles[role] = count - role.step }, enabled = count > 0) {
-                                Text("−", fontSize = 22.sp)
-                            }
-                            Text("$count")
-                            TextButton({ roles[role] = count + role.step }, enabled = count + role.step <= role.max) {
-                                Text("+", fontSize = 22.sp)
-                            }
+                val color = campColor(role.camp)
+                Panel(
+                    Modifier.fillMaxWidth().clickable { details = !details },
+                    edge = if (count > 0) MaterialTheme.colorScheme.primary else color.copy(alpha = 0.45f),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Medallion(role.icon, color, size = 38)
+                        Text(
+                            role.label, Modifier.weight(1f).padding(horizontal = 10.dp),
+                            fontFamily = FontFamily.Serif, fontWeight = if (count > 0) FontWeight.Bold else null,
+                        )
+                        TextButton({ if (count - role.step <= 0) roles.remove(role) else roles[role] = count - role.step }, enabled = count > 0) {
+                            Text("−", fontSize = 22.sp)
                         }
-                        if (details) Text(role.description, Modifier.padding(bottom = 8.dp))
+                        Text("$count", fontWeight = FontWeight.Bold)
+                        TextButton({ roles[role] = count + role.step }, enabled = count + role.step <= role.max) {
+                            Text("+", fontSize = 22.sp)
+                        }
                     }
+                    if (details) Text(role.description, Modifier.padding(top = 8.dp))
                 }
             }
         }
-        if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
-        BigButton("Distribuer les cartes", error == null, onDeal)
+        if (error != null) Panel(Modifier.fillMaxWidth()) { Text(error, color = MaterialTheme.colorScheme.error) }
+        BigButton("Distribuer les cartes", error == null, onClick = onDeal)
     }
 }
 
@@ -266,25 +278,24 @@ private fun Distribution(setup: Setup, onDone: () -> Unit) {
     val deal = remember(setup) { Setups.deal(setup) }
     var index by remember(setup) { mutableIntStateOf(0) }
     var shown by remember(setup) { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
         if (index >= setup.names.size) {
+            Spacer(Modifier.weight(1f))
             Title("Cartes distribuées")
             Text("Rendez le téléphone au maître du jeu.", textAlign = TextAlign.Center)
+            Spacer(Modifier.weight(1f))
             BigButton("Commencer la partie", onClick = onDone)
         } else {
-            val name = setup.names[index]
-            Title(name)
-            if (!shown) {
-                Text("Prenez le téléphone, à l'abri des regards.", textAlign = TextAlign.Center)
-                BigButton("Voir ma carte") { shown = true }
-            } else {
-                val role = deal.players[index]
-                Text(role.icon, fontSize = 80.sp)
-                Title(role.label)
-                Text("Camp : ${role.camp.label}")
-                Text(role.description, textAlign = TextAlign.Center)
-                BigButton("Cacher et passer au suivant") { shown = false; index++ }
+            Title(setup.names[index])
+            Text(if (shown) "Retenez votre rôle en silence." else "Prenez le téléphone, à l'abri des regards.", textAlign = TextAlign.Center)
+            Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                // Une carte neuve par joueur : aucune animation ne repart du rôle précédent.
+                key(index) {
+                    RoleCard(if (shown) deal.players[index] else null, Modifier.fillMaxHeight().widthIn(max = 300.dp).fillMaxWidth())
+                }
             }
+            if (!shown) BigButton("Voir ma carte") { shown = true }
+            else BigButton("Cacher et passer au suivant") { shown = false; index++ }
         }
     }
 }
@@ -339,33 +350,48 @@ private fun GameScreen(
     var showBoard by remember { mutableStateOf(false) }
     val speak = rememberSpeaker()
     val announce = if (prompt.kind == Kind.END) null else narration(prompt.title)
+    val scroll = remember(game, version) { ScrollState(0) }
+    val gold = MaterialTheme.colorScheme.primary
+    // Liseré rouge sang pour les loups et les morts.
+    val blood = prompt.title.startsWith("💀") || "Loup" in prompt.title
 
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (prompt.night) "🌙 Nuit ${game.night}" else "☀️ Jour ${game.night}", Modifier.weight(1f))
-            TextButton({ showBoard = true }) { Text("Joueurs") }
-            TextButton(onUndo, enabled = canUndo) { Text("Annuler") }
-            TextButton(onQuit) { Text("Menu") }
+        Panel(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (prompt.night) "🌙 Nuit ${game.night}" else "☀️ Jour ${game.night}",
+                    Modifier.weight(1f), fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
+                )
+                TextButton({ showBoard = true }) { Text("Joueurs") }
+                TextButton(onUndo, enabled = canUndo) { Text("Annuler") }
+                TextButton(onQuit) { Text("Menu") }
+            }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-            Title(prompt.title)
-            Text(prompt.text, fontSize = 19.sp)
-            if (announce != null) TextButton({ speak(announce) }) { Text("🔊 Lire l'annonce") }
+        Column(Modifier.weight(1f).verticalScroll(scroll), Arrangement.spacedBy(8.dp)) {
+            Panel(Modifier.fillMaxWidth(), edge = if (blood) campColor(Camp.LOUPS) else gold.copy(alpha = 0.3f)) {
+                Title(prompt.title, size = 28)
+                Spacer(Modifier.height(8.dp))
+                Text(prompt.text, fontSize = 19.sp, lineHeight = 26.sp)
+                if (announce != null) TextButton({ speak(announce) }) { Text("🔊 Lire l'annonce") }
+            }
             if (prompt.kind == Kind.SELECT) {
                 prompt.candidates.forEach { id ->
-                    val player = game.players[id]
-                    FilterChip(
-                        selected = id in selected,
-                        onClick = {
-                            if (id in selected) selected.remove(id)
+                    val chosen = id in selected
+                    Panel(
+                        Modifier.fillMaxWidth().clickable {
+                            if (chosen) selected.remove(id)
                             else {
                                 if (prompt.max == 1) selected.clear()
                                 if (selected.size < prompt.max) selected.add(id)
                             }
                         },
-                        label = { Text(player.name, fontSize = 18.sp, modifier = Modifier.padding(vertical = 10.dp)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                        edge = if (chosen) gold else gold.copy(alpha = 0.15f),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Medallion(if (chosen) "✓" else "${id + 1}", if (chosen) gold else campColor(Camp.VILLAGE), size = 34)
+                            Text(game.players[id].name, fontSize = 19.sp, fontFamily = FontFamily.Serif, color = if (chosen) gold else Color.Unspecified)
+                        }
+                    }
                 }
             }
         }
@@ -388,7 +414,7 @@ private fun GameScreen(
         AlertDialog(
             onDismissRequest = { showBoard = false },
             confirmButton = { TextButton({ showBoard = false }) { Text("Fermer") } },
-            title = { Text("Réservé au maître du jeu") },
+            title = { Text("Réservé au maître du jeu", fontFamily = FontFamily.Serif) },
             text = {
                 LazyColumn {
                     items(game.players) { p ->
